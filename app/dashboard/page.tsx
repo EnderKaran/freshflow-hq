@@ -15,6 +15,9 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+
+  // ⚡ Bolt Optimization: Defers the heavy filtering operation to keep the text input responsive.
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [activeTab, setActiveTab] = useState("All Items");
   const [weatherData, setWeatherData] = useState<any>(null);
 
@@ -227,7 +230,7 @@ export default function DashboardPage() {
               ))}
             </AnimatePresence>
 
-            {!searchQuery && activeTab === "All Items" && (
+            {!deferredSearchQuery && activeTab === "All Items" && (
               <motion.div 
                 whileHover={{ scale: 1.02 }}
                 className="snap-center w-[310px] h-full min-h-[400px] bg-white dark:bg-dark-surface rounded-[32px] border-2 border-dashed border-gray-100 dark:border-white/5 flex flex-col items-center justify-center text-gray-300 hover:border-primary hover:text-primary transition-all cursor-pointer group"
