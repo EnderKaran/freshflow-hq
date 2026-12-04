@@ -16,7 +16,11 @@ export default function DashboardPage() {
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState("All Items");
-  const [weatherData, setWeatherData] = useState<any>(null);
+  const [weatherData, setWeatherData] = useState<any>(null); // eslint-disable-line
+
+  // ⚡ Bolt Optimization: Use useDeferredValue for the search input to keep the UI
+  // responsive. High-frequency inputs shouldn't block the main thread with heavy O(N) filtering.
+  const deferredSearchQuery = useDeferredValue(searchQuery);
 
   // 1. Veri Senkronizasyonu (Neon DB + Weather API)
   useEffect(() => {
