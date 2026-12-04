@@ -55,6 +55,9 @@ export default function DashboardPage() {
     setIsOptimizing(false);
   };
 
+  // ⚡ Bolt Optimization: Use useDeferredValue to prevent main thread blocking on high-frequency inputs.
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+
   // 3. Filtreleme Mantığı
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const filteredIngredients = useMemo(() => {
