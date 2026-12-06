@@ -15,8 +15,9 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [activeTab, setActiveTab] = useState("All Items");
-  const [weatherData, setWeatherData] = useState<any>(null);
+  const [weatherData, setWeatherData] = useState<any>(null); // eslint-disable-line
 
   // 1. Veri Senkronizasyonu (Neon DB + Weather API)
   useEffect(() => {
