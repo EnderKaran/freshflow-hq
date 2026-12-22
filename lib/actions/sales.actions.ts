@@ -1,6 +1,6 @@
 "use server";
 
-import { createSaleTransaction, executeSaleWithinTx } from "../transactions/sales";
+import { createSaleTransaction, createBatchSaleTransaction } from "../transactions/sales";
 import { revalidatePath } from "next/cache";
 import { prisma } from "../prisma";
 
@@ -43,15 +43,9 @@ export async function processSaleAction(productId: string, quantitySold: number)
  */
 export async function processBatchSaleAction(items: { productId: string; quantity: number }[]) {
   try {
-    // Process all operations within a single interactive database transaction
-    // This avoids exhausting the Serverless connection pool with Promise.all over independent transactions
-    // ⚡ Bolt Optimization: Utilizing Promise.all *inside* the transaction to ensure the batch executes
-    // concurrently and prevents N+1 network latency, while still sharing the single DB connection.
-    const sales = await prisma.$transaction(async (tx) => {
-      return await Promise.all(
-        items.map(item => executeSaleWithinTx(tx, item.productId, item.quantity))
-      );
-    });
+    // ⚡ Bolt Optimization: Use a single transaction connection for the batch
+    // to prevent Serverless Postgres connection pool exhaustion.
+    const sales = await createBatchSaleTransaction(items);
 
     // Revalidate once after all transactions are complete
     revalidatePath("/dashboard");
