@@ -2,11 +2,70 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { useState, useMemo, useEffect } from "react";
-import { processSaleAction } from "@/lib/actions/sales.actions";
+import { useState, useMemo, useEffect, useCallback, memo } from "react";
+import { processSaleAction, processBatchSaleAction } from "@/lib/actions/sales.actions";
 import { getInventoryItems } from "@/lib/actions/inventory.actions";
 
+
+// ⚡ Bolt Optimization: Extracted inline <tr> into a memoized OrderRow component
+// This prevents an O(N) re-render bottleneck across the entire table when a single item updates.
+const OrderRow = memo(function OrderRow({
+  item,
+  isSelected,
+  quantity,
+  onToggle,
+  onQuantityChange
+}: {
+  item: any;
+  isSelected: boolean;
+  quantity: number;
+  onToggle: (id: string) => void;
+  onQuantityChange: (id: string, value: number) => void;
+}) {
+  return (
+    <tr className={`group transition-all ${isSelected ? 'bg-white dark:bg-transparent' : 'opacity-40 grayscale-[0.5] bg-slate-50/50'}`}>
+      <td className="px-6 py-5">
+        <input
+          type="checkbox"
+          aria-label={`Select ${item.name} for order`}
+          checked={isSelected}
+          onChange={() => onToggle(item.id)}
+          className="w-5 h-5 rounded-md border-slate-300 dark:border-slate-700 text-primary focus:ring-primary cursor-pointer"
+        />
+      </td>
+      <td className="px-6 py-5">
+        <div className="flex items-center gap-4">
+          <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500">
+             <span className="material-icons-round">inventory_2</span>
+          </div>
+          <div>
+            <p className="font-bold text-slate-900 dark:text-white">{item.name}</p>
+            <p className="text-xs text-slate-400">{item.unit} • Stock: {item.stockLevel}</p>
+          </div>
+        </div>
+      </td>
+      <td className="px-6 py-5">
+        <div className="relative flex items-center group/ai">
+          <input
+            type="number"
+            aria-label={`Quantity for ${item.name}`}
+            value={quantity}
+            onChange={(e) => onQuantityChange(item.id, parseInt(e.target.value) || 0)}
+            className="w-full bg-slate-50 dark:bg-slate-800 border-none rounded-lg px-3 py-1.5 font-bold focus:ring-2 focus:ring-primary/50 text-sm"
+          />
+          <span aria-hidden="true" className="material-icons-round absolute right-2 text-primary/40 text-xs cursor-help group-hover/ai:text-primary">psychology</span>
+        </div>
+      </td>
+      <td className="px-6 py-5 text-right font-medium text-slate-500">$5.50</td>
+      <td className="px-6 py-5 text-right font-bold text-slate-900 dark:text-white">
+        ${((quantity || 0) * 5.50).toFixed(2)}
+      </td>
+    </tr>
+  );
+});
+
 export default function ReviewOrder() {
+
   const [items, setItems] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -20,9 +79,11 @@ export default function ReviewOrder() {
       if (result.success && result.data) {
         setItems(result.data);
         setSelectedIds(new Set(result.data.map((i: any) => i.id)));
-        const qtys = result.data.reduce((acc: any, item: any) => ({
-          ...acc, [item.id]: Math.ceil(item.safetyThreshold * 1.4)
-        }), {});
+        // ⚡ Bolt Optimization: Using Object.fromEntries to build dictionary in O(N) instead of
+        // using object spread (...acc) inside reduce which creates an O(N²) memory/CPU bottleneck.
+        const qtys = Object.fromEntries(
+          result.data.map((item: any) => [item.id, Math.ceil(item.safetyThreshold * 1.4)])
+        );
         setQuantities(qtys);
       }
       setIsLoading(false);
@@ -31,17 +92,35 @@ export default function ReviewOrder() {
   }, []);
 
   const { subtotal, tax, delivery, total } = useMemo(() => {
-    const currentSubtotal = items.reduce((sum, item) => {
-      const price = 5.50; // Gerçek DB'de unitPrice varsa onu kullan
-      return selectedIds.has(item.id) ? sum + (quantities[item.id] || 0) * price : sum;
-    }, 0);
+    // ⚡ Bolt Optimization: Calculate subtotal by iterating only over selectedIds (O(K))
+    // instead of the entire items array (O(N)), avoiding unnecessary calculations for unselected items.
+    const price = 5.50; // Gerçek DB'de unitPrice varsa onu kullan
+    let currentSubtotal = 0;
+    selectedIds.forEach((id) => {
+      currentSubtotal += (quantities[id] || 0) * price;
+    });
+
     return {
       subtotal: currentSubtotal,
       tax: currentSubtotal * 0.08,
       delivery: currentSubtotal > 0 ? 45.00 : 0,
       total: currentSubtotal * 1.08 + (currentSubtotal > 0 ? 45.00 : 0)
     };
-  }, [items, quantities, selectedIds]);
+  }, [quantities, selectedIds]);
+
+  // ⚡ Bolt Optimization: Using useCallback to pass stable references to memoized children
+  // This prevents the entire list from re-rendering when a single row's state changes.
+  const handleToggle = useCallback((id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }, []);
+
+  const handleQuantityChange = useCallback((id: string, value: number) => {
+    setQuantities(prev => ({...prev, [id]: value}));
+  }, []);
 
   const handleConfirmOrder = async () => {
     setIsSubmitting(true);
@@ -133,46 +212,14 @@ export default function ReviewOrder() {
                   </thead>
                   <tbody className="divide-y divide-slate-50 dark:divide-white/5 text-sm">
                     {items.map((item) => (
-                      <tr key={item.id} className={`group transition-all ${selectedIds.has(item.id) ? 'bg-white dark:bg-transparent' : 'opacity-40 grayscale-[0.5] bg-slate-50/50'}`}>
-                        <td className="px-6 py-5">
-                          <input 
-                            type="checkbox" 
-                            checked={selectedIds.has(item.id)}
-                            onChange={() => {
-                              const next = new Set(selectedIds);
-                              next.has(item.id) ? next.delete(item.id) : next.add(item.id);
-                              setSelectedIds(next);
-                            }}
-                            className="w-5 h-5 rounded-md border-slate-300 dark:border-slate-700 text-primary focus:ring-primary cursor-pointer"
-                          />
-                        </td>
-                        <td className="px-6 py-5">
-                          <div className="flex items-center gap-4">
-                            <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500">
-                               <span className="material-icons-round">inventory_2</span>
-                            </div>
-                            <div>
-                              <p className="font-bold text-slate-900 dark:text-white">{item.name}</p>
-                              <p className="text-xs text-slate-400">{item.unit} • Stock: {item.stockLevel}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-6 py-5">
-                          <div className="relative flex items-center group/ai">
-                            <input 
-                              type="number" 
-                              value={quantities[item.id]}
-                              onChange={(e) => setQuantities({...quantities, [item.id]: parseInt(e.target.value) || 0})}
-                              className="w-full bg-slate-50 dark:bg-slate-800 border-none rounded-lg px-3 py-1.5 font-bold focus:ring-2 focus:ring-primary/50 text-sm"
-                            />
-                            <span className="material-icons-round absolute right-2 text-primary/40 text-xs cursor-help group-hover/ai:text-primary">psychology</span>
-                          </div>
-                        </td>
-                        <td className="px-6 py-5 text-right font-medium text-slate-500">$5.50</td>
-                        <td className="px-6 py-5 text-right font-bold text-slate-900 dark:text-white">
-                          ${((quantities[item.id] || 0) * 5.50).toFixed(2)}
-                        </td>
-                      </tr>
+                      <OrderRow
+                        key={item.id}
+                        item={item}
+                        isSelected={selectedIds.has(item.id)}
+                        quantity={quantities[item.id] || 0}
+                        onToggle={handleToggle}
+                        onQuantityChange={handleQuantityChange}
+                      />
                     ))}
                   </tbody>
                 </table>
@@ -225,10 +272,12 @@ export default function ReviewOrder() {
                 disabled={isSubmitting || selectedIds.size === 0}
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
-                className="w-full bg-[#FDAAAA] hover:bg-[#F89696] text-[#632828] font-black py-5 rounded-2xl shadow-lg shadow-[#FDAAAA]/20 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
+                className="w-full bg-[#FDAAAA] hover:bg-[#F89696] text-[#632828] font-black py-5 rounded-2xl shadow-lg shadow-[#FDAAAA]/20 transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDAAAA]/50"
               >
                 {isSubmitting ? "Processing..." : "Confirm & Send to Suppliers"}
-                <span className="material-icons-round text-xl">send</span>
+                <span aria-hidden="true" className={`material-icons-round text-xl ${isSubmitting ? 'animate-spin' : ''}`}>
+                  {isSubmitting ? 'sync' : 'send'}
+                </span>
               </motion.button>
               
               <p className="text-center text-[10px] font-bold text-slate-400 mt-6 uppercase tracking-widest">

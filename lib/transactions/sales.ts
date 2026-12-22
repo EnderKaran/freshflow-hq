@@ -7,41 +7,36 @@ import { prisma } from "../prisma";
  * 3. Reçetedeki her bir malzeme için stoktan düşüm yapar.
  * Tüm işlemler atomik bir transaction içinde gerçekleşir.
  */
-export async function createSaleTransaction(productId: string, quantitySold: number) {
-  // Prisma $transaction kullanarak tüm adımların ya hep ya hiç mantığıyla çalışmasını sağlıyoruz.
-  return await prisma.$transaction(async (tx) => {
-    
-    // 1. Satış kaydını oluştur
-    const sale = await (tx as any).sale.create({
-      data: {
-        productId,
-        quantitySold,
-      },
-    });
+/**
+ * Executes a single sale operation using an existing Prisma transaction client.
+ */
+export async function executeSaleWithinTx(tx: any, productId: string, quantitySold: number) {
+  // 1. Satış kaydını oluştur
+  const sale = await tx.sale.create({
+    data: {
+      productId,
+      quantitySold,
+    },
+  });
 
-    // 2. Ürüne ait reçete bilgilerini (malzemeleri) getir
-    const recipes = await (tx as any).recipe.findMany({
-      where: { productId },
-      include: {
-        ingredient: true // Malzeme detaylarını da kontrol etmek gerekebilir
-      }
-    });
+  // 2. Ürüne ait reçete bilgilerini (malzemeleri) getir
+  // ⚡ Bolt Optimization: Removed unused relation include to prevent unnecessary database JOINs and reduce payload size.
+  const recipes = await tx.recipe.findMany({
+    where: { productId }
+  });
 
-    // Eğer ürünün reçetesi yoksa işlemi durdur (Hatalı veri girişi önlemi)
-    if (recipes.length === 0) {
-      throw new Error(`Kritik Hata: ${productId} ID'li ürünün reçetesi bulunamadı.`);
-    }
+  // Eğer ürünün reçetesi yoksa işlemi durdur (Hatalı veri girişi önlemi)
+  if (recipes.length === 0) {
+    throw new Error(`Kritik Hata: ${productId} ID'li ürünün reçetesi bulunamadı.`);
+  }
 
-    // 3. Reçeteye göre her bir malzemenin stoğunu güncelle
-    for (const recipe of recipes) {
-      // Formül: (Satılan Adet * Reçete Miktarı)
+  // 3. Reçeteye göre her bir malzemenin stoğunu güncelle
+  // ⚡ Bolt Optimization: Executing inventory updates concurrently instead of sequentially
+  // to prevent N+1 database request delays during transactions.
+  await Promise.all(
+    recipes.map((recipe: { inventoryId: string; quantity: number; }) => {
       const totalDeduction = quantitySold * recipe.quantity;
-
-      // İsteğe bağlı: Burada mevcut stok kontrolü yapıp stok yetersizse hata fırlatabilirsin.
-      // Ancak genellikle restoran sistemlerinde satışın durmaması için eksiye düşmesine izin verilir 
-      // ve "Low Stock" uyarısıyla müdahale edilir. biz direkt düşüyoruz:
-      
-      await (tx as any).inventory.update({
+      return tx.inventory.update({
         where: { id: recipe.inventoryId },
         data: {
           stockLevel: {
@@ -49,8 +44,15 @@ export async function createSaleTransaction(productId: string, quantitySold: num
           },
         },
       });
-    }
+    })
+  );
 
-    return sale;
+  return sale;
+}
+
+export async function createSaleTransaction(productId: string, quantitySold: number) {
+  // Prisma $transaction kullanarak tüm adımların ya hep ya hiç mantığıyla çalışmasını sağlıyoruz.
+  return await prisma.$transaction(async (tx) => {
+    return await executeSaleWithinTx(tx, productId, quantitySold);
   });
 }
