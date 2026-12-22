@@ -27,10 +27,10 @@ export async function createSaleTransaction(productId: string, quantitySold: num
       }
     });
 
-    // Eğer ürünün reçetesi yoksa işlemi durdur (Hatalı veri girişi önlemi)
-    if (recipes.length === 0) {
-      throw new Error(`Kritik Hata: ${productId} ID'li ürünün reçetesi bulunamadı.`);
-    }
+  // Eğer ürünün reçetesi yoksa işlemi durdur (Hatalı veri girişi önlemi)
+  if (recipes.length === 0) {
+    throw new Error(`Kritik Hata: ${productId} ID'li ürünün reçetesi bulunamadı.`);
+  }
 
     // 3. Reçeteye göre her bir malzemenin stoğunu güncelle
     // ⚡ Bolt Optimization: Executing inventory updates concurrently instead of sequentially
@@ -45,11 +45,18 @@ export async function createSaleTransaction(productId: string, quantitySold: num
               decrement: totalDeduction,
             },
           },
-        });
-      })
-    );
+        },
+      });
+    })
+  );
 
-    return sale;
+  return sale;
+}
+
+export async function createSaleTransaction(productId: string, quantitySold: number) {
+  // Prisma $transaction kullanarak tüm adımların ya hep ya hiç mantığıyla çalışmasını sağlıyoruz.
+  return await prisma.$transaction(async (tx) => {
+    return await executeSaleWithinTx(tx, productId, quantitySold);
   });
 }
 

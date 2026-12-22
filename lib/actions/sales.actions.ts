@@ -2,6 +2,7 @@
 
 import { createSaleTransaction, createBatchSaleTransaction } from "../transactions/sales";
 import { revalidatePath } from "next/cache";
+import { prisma } from "../prisma";
 
 /**
  * Frontend üzerinden bir satış işlemini tetikleyen Server Action.
@@ -37,8 +38,8 @@ export async function processSaleAction(productId: string, quantitySold: number)
 
 /**
  * ⚡ Bolt Optimization: Batch Processing
- * Processes multiple sales in a single server action to prevent N+1 network requests
- * from the frontend.
+ * Processes multiple sales in a single database transaction to prevent connection pool exhaustion
+ * and N+1 network requests from the frontend.
  */
 export async function processBatchSaleAction(items: { productId: string; quantity: number }[]) {
   try {

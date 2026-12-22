@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useDeferredValue } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { getInventoryItems } from "@/lib/actions/inventory.actions";
 import { getAdjustedSalesForecast } from "@/lib/transactions/weatherService";
@@ -56,15 +56,44 @@ export default function DashboardPage() {
   };
 
   // 3. Filtreleme Mantığı
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const filteredIngredients = useMemo(() => {
-    const lowerSearchQuery = searchQuery.toLowerCase();
+    // ⚡ Bolt Optimization: Compute lowercase string once before loop
+    const lowerQuery = searchQuery.toLowerCase();
     return ingredients.filter((item) => {
-      const matchesSearch = item.name.toLowerCase().includes(lowerSearchQuery);
+      const matchesSearch = item.name.toLowerCase().includes(lowerQuery);
       let matchesTab = true;
       if (activeTab === "Low Stock") matchesTab = item.stockLevel <= item.safetyThreshold;
       return matchesSearch && matchesTab;
     });
-  }, [ingredients, searchQuery, activeTab]);
+  }, [ingredients, deferredSearchQuery, activeTab]);
+
+  // ⚡ Bolt Optimization: Memoize O(N) derived state and avoid array allocations.
+  // We use reduce instead of filter(...).length to count the items without allocating
+  // intermediate arrays. This avoids redundant loops on every keystroke in search.
+  const lowStockCount = useMemo(() => {
+    return ingredients.reduce(
+      (count, item) => (item.stockLevel <= item.safetyThreshold ? count + 1 : count),
+      0
+    );
+  }, [ingredients]);
+
+  // ⚡ Bolt: Memoized lowStockCount to avoid redundant O(N) array filtering calculations
+  // on every render, especially when unrelated state changes.
+  const lowStockCount = useMemo(() => {
+    return ingredients.filter(i => i.stockLevel <= i.safetyThreshold).length;
+  }, [ingredients]);
+
+  // ⚡ Bolt Optimization: Calculate low stock count once instead of filtering the array multiple times inline
+  const lowStockCount = useMemo(() => {
+    let count = 0;
+    for (let i = 0; i < ingredients.length; i++) {
+      if (ingredients[i].stockLevel <= ingredients[i].safetyThreshold) {
+        count++;
+      }
+    }
+    return count;
+  }, [ingredients]);
 
   if (!_hasHydrated || isLoading) {
     return (
@@ -103,9 +132,10 @@ export default function DashboardPage() {
             </div>
           )}
           
-          <div className="hidden md:flex items-center bg-white dark:bg-dark-surface px-4 py-2 rounded-full shadow-sm border border-gray-100 dark:border-white/5">
-            <span className="material-icons text-gray-400 text-xl mr-2">search</span>
+          <div className="hidden md:flex items-center bg-white dark:bg-dark-surface px-4 py-2 rounded-full shadow-sm border border-gray-100 dark:border-white/5 focus-within:ring-2 focus-within:ring-primary/50">
+            <span aria-hidden="true" className="material-icons text-gray-400 text-xl mr-2">search</span>
             <input 
+              aria-label="Search ingredients"
               className="bg-transparent border-none focus:outline-none focus:ring-0 text-sm w-48" 
               placeholder="Search kitchen rail..." 
               type="text"
@@ -141,10 +171,12 @@ export default function DashboardPage() {
             <button 
               onClick={handleOptimize}
               disabled={isOptimizing}
-              className="bg-primary hover:bg-primary-dark text-white px-6 py-3 rounded-2xl text-xs font-bold shadow-lg shadow-primary/20 transition-all flex items-center gap-2"
+              className="bg-primary hover:bg-primary-dark text-white px-6 py-3 rounded-2xl text-xs font-bold shadow-lg shadow-primary/20 transition-all flex items-center gap-2 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/50 disabled:opacity-70 disabled:cursor-not-allowed"
             >
               {isOptimizing ? "Optimizing..." : "Optimize Prices"}
-              <span className="material-icons-round text-sm">bolt</span>
+              <span aria-hidden="true" className={`material-icons-round text-sm ${isOptimizing ? "animate-spin" : ""}`}>
+                {isOptimizing ? "sync" : "bolt"}
+              </span>
             </button>
           </motion.div>
 
@@ -157,7 +189,7 @@ export default function DashboardPage() {
              <div className="bg-white dark:bg-dark-surface p-6 rounded-[28px] border border-slate-100 dark:border-white/5 w-40">
                 <p className="text-[10px] font-bold text-gray-400 uppercase mb-2">Stock Alerts</p>
                 <p className="text-2xl font-black text-rose-500">
-                  {ingredients.filter(i => i.stockLevel <= i.safetyThreshold).length}
+                  {lowStockCount}
                 </p>
              </div>
           </div>
@@ -165,20 +197,26 @@ export default function DashboardPage() {
 
         <div className="mb-4">
           <h2 className="text-4xl font-black text-forest-green dark:text-white tracking-tighter mb-4">My Pantry</h2>
-          <div className="flex gap-6 text-xs font-bold uppercase tracking-widest">
+          <div
+            className="flex gap-6 text-xs font-bold uppercase tracking-widest"
+            role="tablist"
+            aria-label="Inventory filters"
+          >
             {["All Items", "Low Stock"].map((tab) => (
               <button 
                 key={tab}
+                role="tab"
+                aria-selected={activeTab === tab}
                 onClick={() => setActiveTab(tab)}
-                className={`pb-2 transition-all ${
+                className={`pb-2 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm ${
                   activeTab === tab 
                     ? "text-primary border-b-2 border-primary" 
-                    : "text-gray-400 hover:text-forest-green"
+                    : "text-gray-400 hover:text-forest-green border-b-2 border-transparent"
                 }`}
               >
                 {tab} 
                 <span className="ml-2 opacity-40">
-                  {tab === "All Items" ? ingredients.length : ingredients.filter(i => i.stockLevel <= i.safetyThreshold).length}
+                  {tab === "All Items" ? ingredients.length : lowStockCount}
                 </span>
               </button>
             ))}
@@ -206,15 +244,16 @@ export default function DashboardPage() {
             </AnimatePresence>
 
             {!searchQuery && activeTab === "All Items" && (
-              <motion.div 
+              <motion.button
+                type="button"
                 whileHover={{ scale: 1.02 }}
-                className="snap-center w-[310px] h-full min-h-[400px] bg-white dark:bg-dark-surface rounded-[32px] border-2 border-dashed border-gray-100 dark:border-white/5 flex flex-col items-center justify-center text-gray-300 hover:border-primary hover:text-primary transition-all cursor-pointer group"
+                className="snap-center w-[310px] h-full min-h-[400px] bg-white dark:bg-dark-surface rounded-[32px] border-2 border-dashed border-gray-100 dark:border-white/5 flex flex-col items-center justify-center text-gray-300 hover:border-primary hover:text-primary transition-all cursor-pointer group focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/50"
               >
                 <div className="w-16 h-16 rounded-full bg-gray-50 dark:bg-gray-800/50 flex items-center justify-center mb-4 group-hover:bg-primary/10 transition-colors">
-                  <span className="material-icons text-3xl">add</span>
+                  <span aria-hidden="true" className="material-icons text-3xl">add</span>
                 </div>
                 <span className="font-bold text-[10px] uppercase tracking-[0.2em]">Add Ingredient</span>
-              </motion.div>
+              </motion.button>
             )}
           </div>
         </div>
