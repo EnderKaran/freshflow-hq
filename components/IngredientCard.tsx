@@ -2,7 +2,7 @@
 
 import React from "react";
 import { motion } from "framer-motion";
-import { useInventoryStore, selectIsBelowThreshold, Ingredient } from "../store/inventoryStore";
+import { Ingredient } from "../store/inventoryStore";
 
 interface IngredientCardProps {
   ingredient: Ingredient;
