@@ -8,13 +8,13 @@ interface IngredientCardProps {
   ingredient: Ingredient;
 }
 
-// ⚡ Bolt: Added React.memo() to prevent unnecessary re-renders of the expensive
-// Framer Motion list items when the parent component updates unrelated state (like search query).
+// ⚡ Bolt Optimization:
+// Removed Zustand store connection inside the list component.
+// Using Array.find in a selector for N items creates an O(N^2) bottleneck
+// on every store update. We calculate isBelowThreshold from props directly.
+// Wrapped in React.memo to prevent unnecessary re-renders.
 export const IngredientCard = React.memo(function IngredientCard({ ingredient }: IngredientCardProps) {
-  // Use a custom selector directly with the store hook to ensure re-renders only when this specific ingredient changes
-  const isBelowThreshold = useInventoryStore((state) => 
-    selectIsBelowThreshold(state, ingredient.id)
-  );
+  const isBelowThreshold = ingredient.stockLevel <= ingredient.safetyThreshold;
 
   return (
     <motion.div 

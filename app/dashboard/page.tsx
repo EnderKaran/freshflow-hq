@@ -58,14 +58,16 @@ export default function DashboardPage() {
   // 3. Filtreleme Mantığı
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const filteredIngredients = useMemo(() => {
-    // ⚡ Bolt Optimization: Added early returns to avoid expensive string allocations
-    // (toLowerCase) and includes checks on unselected tabs or empty queries.
-    const lowerSearchQuery = deferredSearchQuery.toLowerCase();
-    return ingredients.filter((item) => {
-      if (activeTab === "Low Stock" && item.stockLevel > item.safetyThreshold) return false;
-      if (!lowerSearchQuery) return true;
+    // ⚡ Bolt Optimization:
+    // Hoisted searchQuery.toLowerCase() outside the filter loop
+    // to prevent redundant string computations on every iteration.
+    const lowerQuery = searchQuery.toLowerCase();
 
-      return item.name.toLowerCase().includes(lowerSearchQuery);
+    return ingredients.filter((item) => {
+      const matchesSearch = item.name.toLowerCase().includes(lowerQuery);
+      let matchesTab = true;
+      if (activeTab === "Low Stock") matchesTab = item.stockLevel <= item.safetyThreshold;
+      return matchesSearch && matchesTab;
     });
   }, [ingredients, deferredSearchQuery, activeTab]);
 
