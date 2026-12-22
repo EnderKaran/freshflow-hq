@@ -58,11 +58,8 @@ export default function DashboardPage() {
   // 3. Filtreleme Mantığı
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const filteredIngredients = useMemo(() => {
-    // ⚡ Bolt Optimization:
-    // Hoisted searchQuery.toLowerCase() outside the filter loop
-    // to prevent redundant string computations on every iteration.
+    // ⚡ Bolt Optimization: Compute lowercase string once before loop
     const lowerQuery = searchQuery.toLowerCase();
-
     return ingredients.filter((item) => {
       const matchesSearch = item.name.toLowerCase().includes(lowerQuery);
       let matchesTab = true;
@@ -85,6 +82,17 @@ export default function DashboardPage() {
   // on every render, especially when unrelated state changes.
   const lowStockCount = useMemo(() => {
     return ingredients.filter(i => i.stockLevel <= i.safetyThreshold).length;
+  }, [ingredients]);
+
+  // ⚡ Bolt Optimization: Calculate low stock count once instead of filtering the array multiple times inline
+  const lowStockCount = useMemo(() => {
+    let count = 0;
+    for (let i = 0; i < ingredients.length; i++) {
+      if (ingredients[i].stockLevel <= ingredients[i].safetyThreshold) {
+        count++;
+      }
+    }
+    return count;
   }, [ingredients]);
 
   if (!_hasHydrated || isLoading) {
