@@ -79,6 +79,12 @@ export default function DashboardPage() {
     );
   }, [ingredients]);
 
+  // ⚡ Bolt: Memoized lowStockCount to avoid redundant O(N) array filtering calculations
+  // on every render, especially when unrelated state changes.
+  const lowStockCount = useMemo(() => {
+    return ingredients.filter(i => i.stockLevel <= i.safetyThreshold).length;
+  }, [ingredients]);
+
   if (!_hasHydrated || isLoading) {
     return (
       <div className="flex h-screen items-center justify-center bg-background-light dark:bg-background-dark">

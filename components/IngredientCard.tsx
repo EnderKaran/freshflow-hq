@@ -1,6 +1,6 @@
 "use client";
 
-import React, { memo } from "react";
+import React from "react";
 import { motion } from "framer-motion";
 import { Ingredient } from "../store/inventoryStore";
 
@@ -8,10 +8,13 @@ interface IngredientCardProps {
   ingredient: Ingredient;
 }
 
-export const IngredientCard = memo(function IngredientCard({ ingredient }: IngredientCardProps) {
-  // ⚡ Bolt Optimization: Calculated locally in O(1) instead of using an O(N) Zustand selector.
-  // Reduces unnecessary store subscriptions and O(N^2) evaluation on state updates.
-  const isBelowThreshold = ingredient.stockLevel <= ingredient.safetyThreshold;
+// ⚡ Bolt: Added React.memo() to prevent unnecessary re-renders of the expensive
+// Framer Motion list items when the parent component updates unrelated state (like search query).
+export const IngredientCard = React.memo(function IngredientCard({ ingredient }: IngredientCardProps) {
+  // Use a custom selector directly with the store hook to ensure re-renders only when this specific ingredient changes
+  const isBelowThreshold = useInventoryStore((state) => 
+    selectIsBelowThreshold(state, ingredient.id)
+  );
 
   return (
     <motion.div 
