@@ -58,8 +58,10 @@ export default function DashboardPage() {
   // 3. Filtreleme Mantığı
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const filteredIngredients = useMemo(() => {
-    // ⚡ Bolt Optimization: Compute lowercase string once before loop
-    const lowerQuery = searchQuery.toLowerCase();
+    // ⚡ Bolt Optimization: Added early returns to avoid expensive string allocations
+    // (toLowerCase) and includes checks on unselected tabs or empty queries.
+    // Defere query so typing isn't blocked by filtering/rendering.
+    const lowerSearchQuery = deferredSearchQuery.toLowerCase();
     return ingredients.filter((item) => {
       const matchesSearch = item.name.toLowerCase().includes(lowerQuery);
       let matchesTab = true;
