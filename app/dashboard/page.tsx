@@ -63,10 +63,10 @@ export default function DashboardPage() {
     // Defere query so typing isn't blocked by filtering/rendering.
     const lowerSearchQuery = deferredSearchQuery.toLowerCase();
     return ingredients.filter((item) => {
-      if (activeTab === "Low Stock" && item.stockLevel > item.safetyThreshold) return false;
-      if (!lowerSearchQuery) return true;
-
-      return item.name.toLowerCase().includes(lowerSearchQuery);
+      const matchesSearch = item.name.toLowerCase().includes(lowerQuery);
+      let matchesTab = true;
+      if (activeTab === "Low Stock") matchesTab = item.stockLevel <= item.safetyThreshold;
+      return matchesSearch && matchesTab;
     });
   }, [ingredients, deferredSearchQuery, activeTab]);
 
@@ -78,6 +78,23 @@ export default function DashboardPage() {
       (count, item) => (item.stockLevel <= item.safetyThreshold ? count + 1 : count),
       0
     );
+  }, [ingredients]);
+
+  // ⚡ Bolt: Memoized lowStockCount to avoid redundant O(N) array filtering calculations
+  // on every render, especially when unrelated state changes.
+  const lowStockCount = useMemo(() => {
+    return ingredients.filter(i => i.stockLevel <= i.safetyThreshold).length;
+  }, [ingredients]);
+
+  // ⚡ Bolt Optimization: Calculate low stock count once instead of filtering the array multiple times inline
+  const lowStockCount = useMemo(() => {
+    let count = 0;
+    for (let i = 0; i < ingredients.length; i++) {
+      if (ingredients[i].stockLevel <= ingredients[i].safetyThreshold) {
+        count++;
+      }
+    }
+    return count;
   }, [ingredients]);
 
   if (!_hasHydrated || isLoading) {
@@ -196,7 +213,7 @@ export default function DashboardPage() {
                 className={`pb-2 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm ${
                   activeTab === tab 
                     ? "text-primary border-b-2 border-primary" 
-                    : "text-gray-400 hover:text-forest-green"
+                    : "text-gray-400 hover:text-forest-green border-b-2 border-transparent"
                 }`}
               >
                 {tab} 
@@ -229,15 +246,16 @@ export default function DashboardPage() {
             </AnimatePresence>
 
             {!searchQuery && activeTab === "All Items" && (
-              <motion.div 
+              <motion.button
+                type="button"
                 whileHover={{ scale: 1.02 }}
-                className="snap-center w-[310px] h-full min-h-[400px] bg-white dark:bg-dark-surface rounded-[32px] border-2 border-dashed border-gray-100 dark:border-white/5 flex flex-col items-center justify-center text-gray-300 hover:border-primary hover:text-primary transition-all cursor-pointer group"
+                className="snap-center w-[310px] h-full min-h-[400px] bg-white dark:bg-dark-surface rounded-[32px] border-2 border-dashed border-gray-100 dark:border-white/5 flex flex-col items-center justify-center text-gray-300 hover:border-primary hover:text-primary transition-all cursor-pointer group focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/50"
               >
                 <div className="w-16 h-16 rounded-full bg-gray-50 dark:bg-gray-800/50 flex items-center justify-center mb-4 group-hover:bg-primary/10 transition-colors">
-                  <span className="material-icons text-3xl">add</span>
+                  <span aria-hidden="true" className="material-icons text-3xl">add</span>
                 </div>
                 <span className="font-bold text-[10px] uppercase tracking-[0.2em]">Add Ingredient</span>
-              </motion.div>
+              </motion.button>
             )}
           </div>
         </div>
