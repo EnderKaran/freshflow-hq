@@ -1,6 +1,6 @@
 "use client";
 
-import React, { memo } from "react";
+import React from "react";
 import { motion } from "framer-motion";
 import { Ingredient } from "../store/inventoryStore";
 
@@ -8,9 +8,12 @@ interface IngredientCardProps {
   ingredient: Ingredient;
 }
 
-export const IngredientCard = memo(function IngredientCard({ ingredient }: IngredientCardProps) {
-  // ⚡ Bolt Optimization: Calculated locally in O(1) instead of using an O(N) Zustand selector.
-  // Reduces unnecessary store subscriptions and O(N^2) evaluation on state updates.
+// ⚡ Bolt Optimization:
+// Removed Zustand store connection inside the list component.
+// Using Array.find in a selector for N items creates an O(N^2) bottleneck
+// on every store update. We calculate isBelowThreshold from props directly.
+// Wrapped in React.memo to prevent unnecessary re-renders.
+export const IngredientCard = React.memo(function IngredientCard({ ingredient }: IngredientCardProps) {
   const isBelowThreshold = ingredient.stockLevel <= ingredient.safetyThreshold;
 
   return (
