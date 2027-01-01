@@ -15,6 +15,7 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [activeTab, setActiveTab] = useState("All Items");
   const [weatherData, setWeatherData] = useState<any>(null);
 
@@ -60,7 +61,7 @@ export default function DashboardPage() {
   const filteredIngredients = useMemo(() => {
     // ⚡ Bolt Optimization: Added early returns to avoid expensive string allocations
     // (toLowerCase) and includes checks on unselected tabs or empty queries.
-    // Defere query so typing isn't blocked by filtering/rendering.
+    // Also use deferred search query to avoid blocking main thread when typing.
     const lowerSearchQuery = deferredSearchQuery.toLowerCase();
     return ingredients.filter((item) => {
       const matchesSearch = item.name.toLowerCase().includes(lowerQuery);
